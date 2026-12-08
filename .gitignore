@@ -1,6 +1,5 @@
 *.cfg
 __pycache__
-.github
 env
 .venv
 state.json
