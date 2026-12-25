@@ -1,11 +1,14 @@
 import csv
 import hashlib
+import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 import xmltodict
 
@@ -337,6 +340,55 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         self.assertEqual(settings.port, 8081)
         self.assertEqual(settings.advertise_ip, "198.18.1.10")
         self.assertEqual(settings.public_base, "http://198.18.1.10:8081")
+
+    def test_apply_to_cli_choices_match_readme(self):
+        help_text = subprocess.check_output(
+            [sys.executable, str(ROOT / "main.py"), "--help"],
+            text=True,
+        )
+        match = re.search(r"--apply-to \{([^}]+)\}", help_text)
+        self.assertIsNotNone(match, help_text)
+        cli_choices = [item.strip() for item in match.group(1).split(",")]
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        documented = set(re.findall(r"`--apply-to ([a-z]+)", readme))
+        if re.search(r"`applyTo` is startup", readme):
+            documented.add("startup")
+        accepts = re.search(r"`--apply-to` accepts ([^\n]+)", readme)
+        if accepts:
+            documented.update(re.findall(r"`([a-z]+)`", accepts.group(1)))
+        self.assertEqual(set(cli_choices), documented)
+        self.assertEqual(set(cli_choices), {"startup", "running"})
+        self.assertEqual(parse_args(["--apply-to", "startup"]).apply_to, "startup")
+        self.assertEqual(parse_args(["--apply-to", "running"]).apply_to, "running")
+        rejected = subprocess.run(
+            [sys.executable, str(ROOT / "main.py"), "--apply-to", "AP"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertIn("invalid choice: 'AP'", rejected.stderr)
+
+    def test_ci_pylint_command_scores_ten(self):
+        listed = subprocess.check_output(
+            ["git", "ls-files", "*.py", ":!ansible/plugins/csv.py"],
+            cwd=ROOT,
+            text=True,
+        ).split()
+        self.assertTrue(listed)
+        completed = subprocess.run(
+            [sys.executable, "-m", "pylint", "--fail-under=10", *listed],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        output = completed.stdout + completed.stderr
+        self.assertEqual(completed.returncode, 0, output)
+        self.assertIn("rated at 10.00/10", output)
+        self.assertNotIn("invalid-name", output)
+        workflow = (ROOT / ".github" / "workflows" / "pylint.yml").read_text(encoding="utf-8")
+        self.assertNotIn("pylint-exit", workflow)
 
 
 if __name__ == "__main__":
