@@ -63,7 +63,7 @@ def parse_args(argv=None):
     parser.add_argument("-i", "--ip", type=ip_address, help="Address embedded in config and image URLs. Set this when NAT hides the server. Default: autodetected local address.")
     parser.add_argument("--bind", default="0.0.0.0", help="Local address to listen on. Default: 0.0.0.0.")
     parser.add_argument("-p", "--port", type=_tcp_port, default=8080, help="Listen port. Default: 8080.")
-    parser.add_argument("--apply-to", choices=["startup", "running", "AP"], default="startup", help="Where config-upgrade copies the file. Default: startup.")
+    parser.add_argument("--apply-to", choices=["startup", "running"], default="startup", help="Where config-upgrade copies the file. Default: startup.")
     parser.add_argument("--reload", action="store_true", help="Reload after config-upgrade. Default is noReload. Image install always reloads.")
     parser.add_argument("--abort-on-syntax-fault", action="store_true", help="Abort config-upgrade on the first CLI error.")
     parser.add_argument("--checksum", action="store_true", help="Send an MD5 checksum with config and image copies.")

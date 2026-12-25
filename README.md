@@ -36,7 +36,7 @@ The process listens on `0.0.0.0:8080`. URLs sent to the device use the autodetec
 
 State is stored in `state.json`, including across the reload an image install triggers. `./main.py --forget <serial>` clears one device so provisioning can start over.
 
-Default config-upgrade options match the previous behavior. `applyTo` is startup and the request includes `<noReload/>`. The spec default for a missing `applyTo` is startup, so the copy lands in startup-config and the running config stays at the factory config until a reload. Pass `--reload` to boot that file. `--apply-to running` applies it immediately. `--apply-to running --reload` also sets `saveConfig` so the running config is written before the reload. `--abort-on-syntax-fault` stops the copy on the first CLI error. `--checksum` sends an MD5 of the file.
+Default config-upgrade options match the previous behavior. `applyTo` is startup and the request includes `<noReload/>`. The spec default for a missing `applyTo` is startup, so the copy lands in startup-config and the running config stays at the factory config until a reload. `--apply-to` accepts `startup` or `running`. Pass `--reload` to boot that file. `--apply-to running` applies it immediately. `--apply-to running --reload` also sets `saveConfig` so the running config is written before the reload. `--abort-on-syntax-fault` stops the copy on the first CLI error. `--checksum` sends an MD5 of the file.
 
 ```shell
 ./main.py --reload --checksum --abort-on-syntax-fault --max-retries 3

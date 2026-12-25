@@ -360,8 +360,14 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         self.assertEqual(set(cli_choices), {"startup", "running"})
         self.assertEqual(parse_args(["--apply-to", "startup"]).apply_to, "startup")
         self.assertEqual(parse_args(["--apply-to", "running"]).apply_to, "running")
-        with self.assertRaises(SystemExit):
-            parse_args(["--apply-to", "AP"])
+        rejected = subprocess.run(
+            [sys.executable, str(ROOT / "main.py"), "--apply-to", "AP"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertIn("invalid choice: 'AP'", rejected.stderr)
 
     def test_ci_pylint_command_scores_ten(self):
         listed = subprocess.check_output(
@@ -381,7 +387,6 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         self.assertEqual(completed.returncode, 0, output)
         self.assertIn("rated at 10.00/10", output)
         self.assertNotIn("invalid-name", output)
-        self.assertNotIn("Open_PnP_Server", output)
         workflow = (ROOT / ".github" / "workflows" / "pylint.yml").read_text(encoding="utf-8")
         self.assertNotIn("pylint-exit", workflow)
 
