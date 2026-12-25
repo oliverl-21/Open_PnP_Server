@@ -264,8 +264,7 @@ class Provisioner:
         if message["correlator"] != device["correlator"]:
             self._log_message(device, message, "bye", "ack", "correlator mismatch")
             return self._bye(message, device)
-        expected = PENDING_XMLNS.get(device["pending"])
-        if expected and message["xmlns"] != expected:
+        if message["xmlns"] != PENDING_XMLNS.get(device["pending"]):
             self._log_message(device, message, "bye", "ack", "service mismatch")
             return self._bye(message, device)
         if message["success"]:
