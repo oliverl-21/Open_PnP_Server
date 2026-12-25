@@ -282,6 +282,53 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         self.assertEqual(contents(client.get("/configs/FCW1234.cfg", headers=headers)), b"secret\n")
         self.assertEqual(client.get("/configs/other.cfg", headers=headers).status_code, 403)
 
+    def test_restrict_downloads_survive_restart(self):
+        client, settings = self.client(device_info=False, restrict_downloads=True)
+        self.write_config(settings, "FCW1234.cfg", b"secret\n")
+        offered = {"X-Real-IP": "10.1.1.9"}
+        other = {"X-Real-IP": "10.1.1.10"}
+        self.ask(client, "C1", headers=offered)
+        self.assertEqual(contents(client.get("/configs/FCW1234.cfg", headers=offered)), b"secret\n")
+        self.assertEqual(client.get("/configs/FCW1234.cfg", headers=other).status_code, 403)
+
+        restarted = create_app(settings).test_client()
+        self.assertEqual(contents(restarted.get("/configs/FCW1234.cfg", headers=offered)), b"secret\n")
+        self.assertEqual(restarted.get("/configs/FCW1234.cfg", headers=other).status_code, 403)
+
+    def test_legacy_state_file_still_loads_devices(self):
+        _client, settings = self.client(device_info=False)
+        self.write_config(settings, "FCW1234.cfg", b"hostname sw1\n")
+        settings.state_file.write_text(
+            """{
+  "FCW1234": {
+    "udi": "PID:C9300-24P,VID:V01,SN:FCW1234",
+    "pid": "C9300-24P",
+    "vid": "V01",
+    "serial": "FCW1234",
+    "info_done": true,
+    "image_done": true,
+    "config_done": false,
+    "finished": "",
+    "pending": "config-upgrade",
+    "correlator": "C1",
+    "failures": 0,
+    "last_error": "",
+    "info": {},
+    "source_ip": "10.1.1.9",
+    "auth_required": false,
+    "inventory_written": false
+  }
+}
+""",
+            encoding="utf-8",
+        )
+        restarted = create_app(settings).test_client()
+        status = restarted.get("/status").get_json()
+        self.assertEqual(status[0]["serial"], "FCW1234")
+        self.assertEqual(status[0]["pending"], "config-upgrade")
+        offered = self.ask(restarted, "C2")
+        self.assertEqual(request_kind(offered), CONFIG)
+
     def test_credentials_when_auth_required(self):
         client, settings = self.client(device_info=False, username="admin", password="p&ass")
         self.write_config(settings, "FCW1234.cfg")
