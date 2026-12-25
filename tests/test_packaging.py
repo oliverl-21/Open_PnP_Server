@@ -7,10 +7,15 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 REQUIREMENTS = REPO / "requirements.txt"
+PYLINT_WORKFLOW = REPO / ".github" / "workflows" / "pylint.yml"
 PNP_VERIFY = REPO / ".cursor" / "skills" / "verify-open-pnp" / "scripts" / "pnp-verify"
 PIN_RE = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s]+)$")
+ANSIBLE_PIN_RE = re.compile(r"^ansible(?:==|>=)(\d+)", re.IGNORECASE)
+MATRIX_RE = re.compile(r"python-version:\s*\[([^\]]+)\]")
+MATRIX_VERSION_RE = re.compile(r"[\"'](\d+)\.(\d+)[\"']")
 UNUSED = ("certifi", "chardet", "idna", "urllib3")
 HELPER_PACKAGES = ("Flask", "xmltodict")
+MIN_PYTHON_FOR_ANSIBLE_15 = (3, 13)
 
 
 def requirement_lines():
@@ -85,6 +90,36 @@ class PackagingTests(unittest.TestCase):
         names = [line.split("==", 1)[0].strip().lower() for line in requirement_lines()]
         for unused in UNUSED:
             self.assertNotIn(unused, names)
+
+    def test_ci_matrix_requires_python_313_when_ansible_15_is_pinned(self):
+        ansible_major = None
+        for line in requirement_lines():
+            match = ANSIBLE_PIN_RE.match(line)
+            if match:
+                ansible_major = int(match.group(1))
+                break
+        if ansible_major is None or ansible_major < 15:
+            self.skipTest("requirements.txt does not pin ansible>=15")
+
+        workflow = PYLINT_WORKFLOW.read_text(encoding="utf-8")
+        matrix = MATRIX_RE.search(workflow)
+        self.assertIsNotNone(matrix, f"{PYLINT_WORKFLOW} has no python-version matrix")
+        versions = [
+            (int(major), int(minor))
+            for major, minor in MATRIX_VERSION_RE.findall(matrix.group(1))
+        ]
+        self.assertTrue(versions, f"{PYLINT_WORKFLOW} lists no Python versions")
+        too_old = [
+            f"{major}.{minor}"
+            for major, minor in versions
+            if (major, minor) < MIN_PYTHON_FOR_ANSIBLE_15
+        ]
+        self.assertEqual(
+            too_old,
+            [],
+            "pylint.yml lists Python versions below 3.13 while requirements.txt pins ansible>=15: "
+            + ", ".join(too_old),
+        )
 
 
 if __name__ == "__main__":
