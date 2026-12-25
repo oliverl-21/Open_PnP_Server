@@ -489,6 +489,39 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         workflow = (ROOT / ".github" / "workflows" / "pylint.yml").read_text(encoding="utf-8")
         self.assertNotIn("pylint-exit", workflow)
 
+    def test_pnp_posts_read_xml_for_form_and_xml_content_types(self):
+        cases = (
+            (None, "FCW1001"),
+            ("", "FCW1002"),
+            ("text/xml", "FCW1003"),
+            ("application/xml", "FCW1004"),
+            ("application/x-www-form-urlencoded", "FCW1005"),
+        )
+        client, settings = self.client(device_info=False)
+        for content_type, serial in cases:
+            with self.subTest(content_type=content_type):
+                udi = f"PID:C9300-24P,VID:V01,SN:{serial}"
+                self.write_config(settings, f"{serial}.cfg")
+                headers = None if content_type is None else {"Content-Type": content_type}
+                offered = client.post(
+                    "/pnp/WORK-REQUEST",
+                    data=work_xml(udi=udi, correlator="C1"),
+                    headers=headers,
+                )
+                self.assertEqual(offered.status_code, 200, offered.data)
+                self.assertEqual(offered.mimetype, "text/xml")
+                document = parsed(offered)
+                self.assertEqual(request_kind(document), CONFIG)
+                bye = client.post(
+                    "/pnp/WORK-RESPONSE",
+                    data=response_xml(udi=udi, correlator="C1", xmlns=CONFIG),
+                    headers=headers,
+                )
+                self.assertEqual(bye.status_code, 200, bye.data)
+                body = parsed(bye)
+                self.assertIn("bye", body["pnp"]["info"]["workInfo"])
+                self.assertEqual(body["pnp"]["info"]["@correlator"], "C1")
+
 
 if __name__ == "__main__":
     unittest.main()
