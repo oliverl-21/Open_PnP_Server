@@ -244,6 +244,19 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         self.answer(client, "OTHER", CONFIG)
         self.assertEqual(request_kind(self.ask(client, "C1")), CONFIG)
 
+    def test_mismatched_response_xmlns_does_not_advance(self):
+        client, settings = self.client(device_info=False)
+        self.write_config(settings, "FCW1234.cfg")
+        self.ask(client, "C1")
+        self.answer(client, "C1", DEVICE_INFO)
+        self.assertEqual(request_kind(self.ask(client, "C1")), CONFIG)
+        status = client.get("/status").get_json()
+        self.assertEqual(status[0]["state"], "waiting-config-upgrade")
+        self.answer(client, "C1", CONFIG)
+        finished = self.ask(client, "C2")
+        self.assertIn("terminate", finished["pnp"]["request"]["backoff"])
+        self.assertEqual(client.get("/status").get_json()[0]["state"], "done")
+
     def test_device_info_failure_still_reaches_config(self):
         client, settings = self.client(max_retries=1)
         self.write_config(settings, "FCW1234.cfg")
