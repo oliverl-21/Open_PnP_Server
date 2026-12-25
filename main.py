@@ -49,11 +49,11 @@ def create_app(settings: Settings, provisioner: Provisioner | None = None) -> Fl
 
     @app.route("/pnp/WORK-REQUEST", methods=["POST"])
     def pnp_work_request():
-        return _render(provisioner.work_request(request.data, _client_ip()))
+        return _render(provisioner.work_request(request.get_data(), _client_ip()))
 
     @app.route("/pnp/WORK-RESPONSE", methods=["POST"])
     def pnp_work_response():
-        return _render(provisioner.work_response(request.data, _client_ip()))
+        return _render(provisioner.work_response(request.get_data(), _client_ip()))
 
     return app
 
