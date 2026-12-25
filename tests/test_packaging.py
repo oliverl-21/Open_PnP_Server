@@ -32,6 +32,8 @@ def pinned_requirements():
 
 
 class PackagingTests(unittest.TestCase):
+    """Guard the helper mode and the pinned requirement list."""
+
     def test_pnp_verify_is_executable(self):
         mode = PNP_VERIFY.stat().st_mode
         self.assertTrue(mode & stat.S_IXUSR, f"{PNP_VERIFY} is not executable")
@@ -67,7 +69,7 @@ class PackagingTests(unittest.TestCase):
             else:
                 self.assertIn("requirements.txt", source)
 
-    def test_requirements_are_pinned_and_omit_unused_packages(self):
+    def test_requirements_lines_are_pinned(self):
         lines = requirement_lines()
         self.assertTrue(lines)
         names = []
@@ -75,11 +77,14 @@ class PackagingTests(unittest.TestCase):
             match = PIN_RE.match(line)
             self.assertIsNotNone(match, f"unpinned requirement: {line}")
             names.append(match.group(1).lower())
-        for unused in UNUSED:
-            self.assertNotIn(unused, names)
         self.assertIn("flask", names)
         self.assertIn("xmltodict", names)
         self.assertIn("ansible", names)
+
+    def test_requirements_omit_unused_packages(self):
+        names = [line.split("==", 1)[0].strip().lower() for line in requirement_lines()]
+        for unused in UNUSED:
+            self.assertNotIn(unused, names)
 
 
 if __name__ == "__main__":

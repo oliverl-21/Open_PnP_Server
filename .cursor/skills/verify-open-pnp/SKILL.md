@@ -24,7 +24,7 @@ export RUN="/tmp/open-pnp-verify-$RANDOM"
 pnp-verify launch --run "$RUN"
 ```
 
-`launch` creates `$RUN` outside the repo, creates `.venv` on first use, and installs `Flask==3.1.3` and `xmltodict==1.0.4` when those imports are missing. It listens on `127.0.0.1` and an ephemeral port. It refuses port `8080` and any run directory inside the repo, so it cannot write the checkout's `state.json` or `configs/`.
+`launch` creates `$RUN` outside the repo, creates `.venv` on first use, and installs Flask and xmltodict at the versions pinned in `requirements.txt` when those imports are missing. It listens on `127.0.0.1` and an ephemeral port. It refuses port `8080` and any run directory inside the repo, so it cannot write the checkout's `state.json` or `configs/`.
 
 Ready when both are true. The log `$RUN/server.log` contains `listening on 127.0.0.1:<port> advertising http://127.0.0.1:<port>`. `GET /` returns `Open PnP Server` and a newline.
 
