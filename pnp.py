@@ -16,6 +16,11 @@ log = logging.getLogger("openpnp")
 
 UDI_RE = re.compile(r"^PID:(?P<pid>[^,]*),VID:(?P<vid>[^,]*),SN:(?P<sn>\S+)$")
 INVENTORY_COLUMNS = ["host", "os", "serial", "hostname", "platform", "version", "udi"]
+PENDING_XMLNS = {
+    "device-info": "urn:cisco:pnp:device-info",
+    "image-install": "urn:cisco:pnp:image-install",
+    "config-upgrade": "urn:cisco:pnp:config-upgrade",
+}
 
 
 class Udi(NamedTuple):
@@ -150,6 +155,7 @@ def parse_message(raw: bytes) -> dict:
         "auth_required": _is_true(device_id.get("authRequired")),
         "success": str(response.get("@success", "0")) == "1",
         "has_response": bool(response),
+        "xmlns": response.get("@xmlns") or "",
         "error": _error_text(response),
         "info": _profile(response),
         "source_ip": "",
@@ -257,6 +263,9 @@ class Provisioner:
             return self._bye(message, device)
         if message["correlator"] != device["correlator"]:
             self._log_message(device, message, "bye", "ack", "correlator mismatch")
+            return self._bye(message, device)
+        if message["xmlns"] != PENDING_XMLNS.get(device["pending"]):
+            self._log_message(device, message, "bye", "ack", "service mismatch")
             return self._bye(message, device)
         if message["success"]:
             self._mark_success(device, message)
