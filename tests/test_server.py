@@ -295,6 +295,45 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         self.assertEqual(contents(restarted.get("/configs/FCW1234.cfg", headers=offered)), b"secret\n")
         self.assertEqual(restarted.get("/configs/FCW1234.cfg", headers=other).status_code, 403)
 
+    def test_forget_clears_persisted_download_grant(self):
+        client, settings = self.client(device_info=False, restrict_downloads=True)
+        self.write_config(settings, "FCW1234.cfg", b"secret\n")
+        offered = {"X-Real-IP": "10.1.1.9"}
+        self.ask(client, "C1", headers=offered)
+        self.assertEqual(contents(client.get("/configs/FCW1234.cfg", headers=offered)), b"secret\n")
+        code = main([
+            "--forget", "FCW1234",
+            "--ip", "198.18.1.10",
+            "--state-file", str(settings.state_file),
+            "--configs-dir", str(settings.configs_dir),
+            "--images-dir", str(settings.images_dir),
+            "--image-map-dir", str(settings.image_map_dir),
+        ])
+        self.assertEqual(code, 0)
+        restarted = create_app(settings).test_client()
+        self.assertEqual(restarted.get("/configs/FCW1234.cfg", headers=offered).status_code, 403)
+
+    def test_forget_one_shared_address_keeps_the_other_grant(self):
+        client, settings = self.client(device_info=False, restrict_downloads=True)
+        self.write_config(settings, "FCW1234.cfg", b"one\n")
+        self.write_config(settings, "FCW9999.cfg", b"two\n")
+        headers = {"X-Real-IP": "10.1.1.9"}
+        other_udi = "PID:C9300-24P,VID:V01,SN:FCW9999"
+        self.ask(client, "C1", headers=headers)
+        self.ask(client, "C2", udi=other_udi, headers=headers)
+        code = main([
+            "--forget", "FCW1234",
+            "--ip", "198.18.1.10",
+            "--state-file", str(settings.state_file),
+            "--configs-dir", str(settings.configs_dir),
+            "--images-dir", str(settings.images_dir),
+            "--image-map-dir", str(settings.image_map_dir),
+        ])
+        self.assertEqual(code, 0)
+        restarted = create_app(settings).test_client()
+        self.assertEqual(restarted.get("/configs/FCW1234.cfg", headers=headers).status_code, 403)
+        self.assertEqual(contents(restarted.get("/configs/FCW9999.cfg", headers=headers)), b"two\n")
+
     def test_legacy_state_file_still_loads_devices(self):
         _client, settings = self.client(device_info=False)
         self.write_config(settings, "FCW1234.cfg", b"hostname sw1\n")

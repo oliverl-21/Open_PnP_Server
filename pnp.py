@@ -174,6 +174,7 @@ def new_device(udi: str, pid: str, vid: str, serial: str) -> dict:
         "source_ip": "",
         "auth_required": False,
         "inventory_written": False,
+        "downloads": [],
     }
 
 
@@ -236,6 +237,7 @@ class Provisioner:
     def forget(self, serial: str) -> bool:
         with self._lock:
             removed = self.devices.pop(serial, None) is not None
+            self._rebuild_allowed()
             self._save()
             return removed
 
@@ -359,7 +361,7 @@ class Provisioner:
 
     def _offer_config(self, device: dict, message: dict, config: Path) -> dict:
         device["pending"] = "config-upgrade"
-        self._allow(message["source_ip"], "configs", config.name)
+        self._allow(device, message["source_ip"], "configs", config.name)
         context = self._envelope(message, device)
         context.update(self._config_fields(config))
         self._log_message(device, message, "config-upgrade", "offer", config.name)
@@ -367,7 +369,7 @@ class Provisioner:
 
     def _offer_image(self, device: dict, message: dict, image: Path) -> dict:
         device["pending"] = "image-install"
-        self._allow(message["source_ip"], "images", image.name)
+        self._allow(device, message["source_ip"], "images", image.name)
         context = self._envelope(message, device)
         context.update({
             "file_base": self.settings.public_base,
@@ -428,8 +430,18 @@ class Provisioner:
             return ""
         return md5_file(path)
 
-    def _allow(self, source_ip: str, kind: str, filename: str) -> None:
-        self.allowed.setdefault(source_ip, set()).add((kind, filename))
+    def _allow(self, device: dict, source_ip: str, kind: str, filename: str) -> None:
+        grant = {"ip": source_ip, "kind": kind, "filename": filename}
+        downloads = device.setdefault("downloads", [])
+        if grant not in downloads:
+            downloads.append(grant)
+        self._rebuild_allowed()
+
+    def _rebuild_allowed(self) -> None:
+        self.allowed = {}
+        for device in self.devices.values():
+            for grant in _device_downloads(device):
+                self.allowed.setdefault(grant["ip"], set()).add((grant["kind"], grant["filename"]))
 
     def _touch(self, device: dict, message: dict) -> None:
         device["auth_required"] = message["auth_required"]
@@ -482,6 +494,7 @@ class Provisioner:
         for serial, raw in data.items():
             if isinstance(raw, dict):
                 self.devices[str(serial)] = _coerce(str(serial), raw)
+        self._rebuild_allowed()
 
     def _save(self) -> None:
         path = self.settings.state_file
@@ -592,6 +605,29 @@ def _terminal_reason(device: dict) -> str:
     return "provisioning complete"
 
 
+def _device_downloads(device: dict) -> list:
+    grants = []
+    raw = device.get("downloads")
+    if not isinstance(raw, list):
+        return grants
+    for item in raw:
+        grant = _download_grant(item)
+        if grant is not None:
+            grants.append(grant)
+    return grants
+
+
+def _download_grant(item) -> dict | None:
+    if not isinstance(item, dict):
+        return None
+    source_ip = item.get("ip")
+    kind = item.get("kind")
+    filename = item.get("filename")
+    if isinstance(source_ip, str) and isinstance(kind, str) and isinstance(filename, str):
+        return {"ip": source_ip, "kind": kind, "filename": filename}
+    return None
+
+
 def _coerce(serial: str, raw: dict) -> dict:
     device = new_device(
         str(raw.get("udi") or ""),
@@ -606,6 +642,7 @@ def _coerce(serial: str, raw: dict) -> dict:
     if not isinstance(device["info"], dict):
         device["info"] = {}
     device["failures"] = _as_int(device["failures"])
+    device["downloads"] = _device_downloads(device)
     return device
 
 
