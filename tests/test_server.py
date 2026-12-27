@@ -476,7 +476,7 @@ class ServerTests(unittest.TestCase):  # pylint: disable=too-many-public-methods
         ).split()
         self.assertTrue(listed)
         completed = subprocess.run(
-            [sys.executable, "-m", "pylint", "--fail-under=10", *listed],
+            [str(ROOT / "scripts" / "check"), "lint"],
             cwd=ROOT,
             capture_output=True,
             text=True,

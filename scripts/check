@@ -1,0 +1,95 @@
+#!/bin/sh
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+usage() {
+	echo "usage: scripts/check [lint|test|all]" >&2
+	exit 2
+}
+
+cmd=${1:-all}
+case "$cmd" in
+lint | test | all) ;;
+*) usage ;;
+esac
+
+workflow="$ROOT/.github/workflows/pylint.yml"
+allowed=$(sed -n 's/^[[:space:]]*python-version:[[:space:]]*\[\(.*\)\]/\1/p' "$workflow" | head -n 1 | tr -d "\"' " | tr ',' ' ')
+if [ -z "$allowed" ]; then
+	echo "scripts/check: no python-version matrix in $workflow" >&2
+	exit 1
+fi
+
+version_allowed() {
+	want=$1
+	for item in $allowed; do
+		if [ "$item" = "$want" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+try_python() {
+	candidate=$1
+	if [ -x "$candidate" ] || command -v "$candidate" >/dev/null 2>&1; then
+		ver=$("$candidate" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)
+		if version_allowed "$ver"; then
+			PYTHON=$candidate
+			return 0
+		fi
+	fi
+	return 1
+}
+
+PYTHON=""
+if [ -n "${VIRTUAL_ENV:-}" ]; then
+	try_python "$VIRTUAL_ENV/bin/python" || true
+fi
+if [ -z "$PYTHON" ] && [ -x "$ROOT/.venv/bin/python" ]; then
+	try_python "$ROOT/.venv/bin/python" || true
+fi
+if [ -z "$PYTHON" ]; then
+	for candidate in python python3 python3.15 python3.14 python3.13; do
+		if try_python "$candidate"; then
+			break
+		fi
+	done
+fi
+
+if [ -z "$PYTHON" ]; then
+	echo "scripts/check: need Python $(echo "$allowed" | sed 's/ /, /g') to match CI" >&2
+	exit 1
+fi
+
+run_lint() {
+	if ! "$PYTHON" -c "import pylint" >/dev/null 2>&1; then
+		echo "scripts/check: pylint is not installed for $PYTHON" >&2
+		exit 1
+	fi
+	files=$(git ls-files '*.py' ':!ansible/plugins/csv.py')
+	if [ -z "$files" ]; then
+		echo "scripts/check: no Python files to lint" >&2
+		exit 1
+	fi
+	git ls-files -z '*.py' ':!ansible/plugins/csv.py' | xargs -0 "$PYTHON" -m pylint --fail-under=10
+}
+
+run_test() {
+	"$PYTHON" -m unittest discover -s tests -v
+}
+
+case "$cmd" in
+lint)
+	run_lint
+	;;
+test)
+	run_test
+	;;
+all)
+	run_lint
+	run_test
+	;;
+esac

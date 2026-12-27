@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+STASHED=0
+restore_stash() {
+	if [ "$STASHED" = 1 ]; then
+		git stash pop -q
+		STASHED=0
+	fi
+}
+trap restore_stash EXIT
+
+if ! git diff --quiet; then
+	git stash push -q --keep-index -m "open-pnp-pre-commit"
+	STASHED=1
+fi
+
+"$ROOT/scripts/check" lint

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+git config --local core.hooksPath .githooks
+echo "Local hooks installed. git config --local core.hooksPath=.githooks"
