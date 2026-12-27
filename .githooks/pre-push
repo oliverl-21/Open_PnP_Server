@@ -2,4 +2,27 @@
 set -eu
 
 ROOT=$(git rev-parse --show-toplevel)
-exec "$ROOT/scripts/check" test
+ZERO=0000000000000000000000000000000000000000
+STATUS=0
+SEEN=""
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+	if [ -z "${local_sha:-}" ] || [ "$local_sha" = "$ZERO" ]; then
+		continue
+	fi
+	case " $SEEN " in
+	*" $local_sha "*) continue ;;
+	esac
+	SEEN="$SEEN $local_sha"
+	TMP=$(mktemp -d)
+	git -C "$ROOT" worktree add -q --detach "$TMP" "$local_sha"
+	if ! "$TMP/scripts/check" test; then
+		STATUS=1
+	fi
+	git -C "$ROOT" worktree remove --force "$TMP"
+	if [ "$STATUS" -ne 0 ]; then
+		break
+	fi
+done
+
+exit "$STATUS"

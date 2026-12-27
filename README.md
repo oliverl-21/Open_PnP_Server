@@ -22,15 +22,16 @@ The process listens on `0.0.0.0:8080`. URLs sent to the device use the autodetec
 
 CI still runs pylint and the unit tests. The same commands run locally through `scripts/check`.
 
-One-time setup, from the repo root, with Python 3.13, 3.14, or 3.15:
+One-time setup, from the repo root. Create the virtualenv with Python 3.13, 3.14, or 3.15 so `pip` and `scripts/check` use the same interpreter:
 
 ```shell
-pip install -r requirements.txt
-pip install pylint
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install pylint
 ./scripts/setup-hooks
 ```
 
-`./scripts/setup-hooks` sets `core.hooksPath` in this clone only. After that, `git commit` runs pylint with `--fail-under=10`, and `git push` runs `python -m unittest discover -s tests -v`.
+`./scripts/setup-hooks` sets `core.hooksPath` in this clone only. After that, `git commit` runs pylint with `--fail-under=10` on the staged tree, and `git push` runs `python -m unittest discover -s tests -v` on each commit being pushed.
 
 Run both checks by hand:
 

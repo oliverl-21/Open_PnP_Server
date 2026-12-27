@@ -65,6 +65,10 @@ if [ -z "$PYTHON" ]; then
 fi
 
 run_lint() {
+	if ! "$PYTHON" -c "import pylint" >/dev/null 2>&1; then
+		echo "scripts/check: pylint is not installed for $PYTHON" >&2
+		exit 1
+	fi
 	files=$(git ls-files '*.py' ':!ansible/plugins/csv.py')
 	if [ -z "$files" ]; then
 		echo "scripts/check: no Python files to lint" >&2
