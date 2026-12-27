@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 
 import argparse
+import http.client
 import json
 import sys
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -45,6 +47,13 @@ CHECKS = (
 )
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Leave 3xx replies in place so smoke checks the given origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        return None
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="smoke",
@@ -76,18 +85,38 @@ def parse_target(url: str, timeout: float) -> Target:
 
 
 def fetch(target: Target, path: str) -> Reply:
+    result: dict = {}
+
+    def worker() -> None:
+        try:
+            result["reply"] = _fetch(target, path)
+        except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as exc:
+            result["reply"] = Reply(0, b"", str(exc))
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    thread.join(target.timeout)
+    if thread.is_alive():
+        return Reply(0, b"", "timed out")
+    return result.get("reply", Reply(0, b"", "request failed"))
+
+
+def _fetch(target: Target, path: str) -> Reply:
     request = urllib.request.Request(
         target.base + path,
         method="GET",
         headers={"Accept": "*/*", "User-Agent": "open-pnp-smoke"},
     )
+    opener = urllib.request.build_opener(NoRedirect)
     try:
-        with urllib.request.urlopen(request, timeout=target.timeout) as response:
+        with opener.open(request, timeout=target.timeout) as response:
             return Reply(response.status, response.read(), "")
     except urllib.error.HTTPError as exc:
         return Reply(exc.code, exc.read(), "")
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        return Reply(0, b"", str(exc.reason if isinstance(exc, urllib.error.URLError) else exc))
+    except urllib.error.URLError as exc:
+        return Reply(0, b"", str(exc.reason))
+    except (TimeoutError, OSError, http.client.HTTPException) as exc:
+        return Reply(0, b"", str(exc))
 
 
 def check_root(reply: Reply) -> str:

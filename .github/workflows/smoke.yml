@@ -35,12 +35,7 @@ jobs:
             >"$RUN/server.log" 2>&1 &
           echo $! > "$RUN/pid"
           for _ in $(seq 1 50); do
-            if python3 -c "import sys,urllib.request
-try:
-    urllib.request.urlopen('http://127.0.0.1:8080/', timeout=1)
-except Exception:
-    sys.exit(1)
-"; then
+            if python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/", timeout=1)' >/dev/null 2>&1; then
               exit 0
             fi
             if ! kill -0 "$(cat "$RUN/pid")" 2>/dev/null; then
